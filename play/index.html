@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Play fx-CG50 games in your browser. Open a .g3a and keep your saves on this device.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self'; worker-src blob:; connect-src 'self'; font-src 'self' data:; img-src data:">
+  <title>G3A player · Cas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2384222d'/%3E%3Cpath fill='%23fff1df' d='M9 6h15v6h-4v-2h-8v12h8v-2h4v6H9v-3H6V9h3z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="player.css">
+  <script defer src="engines.js"></script>
+  <script defer src="bridge.js"></script>
+  <script defer src="player.js"></script>
+</head>
+<body>
+  <div class="sheet">
+    <header class="mast">
+      <div>
+        <a class="home" href="../">← Cas</a>
+        <h1><span id="title">G3A player</span><span class="domain-dot">.</span></h1>
+      </div>
+      <nav aria-label="Player">
+        <button id="open">Open .g3a</button>
+        <button id="reset" disabled>Restart</button>
+        <button id="pause" class="solid" disabled>Pause</button>
+      </nav>
+      <input hidden id="picker" type="file" multiple>
+    </header>
+    <main>
+      <section id="screen" aria-label="Calculator display">
+        <div id="monitor">
+          <canvas id="lcd" width="396" height="224" aria-label="fx-CG50 display"></canvas>
+          <canvas id="winter" width="264" height="144" aria-hidden="true"></canvas>
+          <button id="drop" class="solid">Choose a .g3a</button>
+          <span id="overlay" hidden></span>
+        </div>
+        <div class="readout"><span id="stat" role="status">fx-CG50</span><span id="speed"></span></div>
+        <p id="hint">Drop a .g3a here with any files it needs. Everything runs in this browser.</p>
+        <p id="warning" role="alert"></p>
+        <p id="convert" hidden><a href="https://github.com/katherinebytes/Rencas#install" target="_blank" rel="noopener">How to convert your copy of Z.A.T.O.</a></p>
+      </section>
+      <section id="pad" aria-label="Calculator keys"></section>
+    </main>
+    <footer>
+      <nav aria-label="Games">
+        <a href="?game=castrack">CasTrack</a>
+        <a href="?game=polycas">Polycas</a>
+        <a href="?game=rencas">Ren’cas</a>
+        <button id="demo">Try demo</button>
+      </nav>
+      <details>
+        <summary>Keys &amp; saves</summary>
+        <p>Enter = EXE · Esc = EXIT · Home = MENU · End = AC · Backspace = DEL · Ctrl = ALPHA. Use Shift, the arrows and F1–F6 as marked.</p>
+        <p>Save in the game as you would on the calculator. This browser keeps each game’s files separately on this site. Restart keeps saves. Clearing site data removes them.</p>
+        <p>Sound is off. Some add-ins use features the emulator doesn’t support.</p>
+        <p>Based on <a href="https://github.com/joserodpt/emuCasioCalc">emuCasioCalc</a> by José Rodrigues. <a id="licences" href="licences.txt">Licences</a></p>
+      </details>
+    </footer>
+  </div>
+</body>
+</html>
