@@ -26,7 +26,7 @@ dark.onchange = () => { scene.repaint(); draw() }
 still.onchange = draw
 draw()
 
-let worker, current, running = false, paused = false, generation = 0, wantData = false
+let worker, workerUrl, current, running = false, paused = false, generation = 0, wantData = false
 const held = new Set()
 function key(k, on) {
   const i = keyNames.indexOf(k)
@@ -136,10 +136,18 @@ function persist(id, state, delta) {
   } catch { failed() }
 }
 
-function stop(message) {
-  clearKeys()
+function releaseWorkerUrl() {
+  if (workerUrl) URL.revokeObjectURL(workerUrl)
+  workerUrl = null
+}
+function disposeWorker() {
   worker?.terminate()
   worker = null
+  releaseWorkerUrl()
+}
+function stop(message) {
+  clearKeys()
+  disposeWorker()
   running = false
   $('#pause').disabled = true
   $('#speed').textContent = ''
@@ -147,12 +155,15 @@ function stop(message) {
   $('#overlay').textContent = message
   if (message === 'Add-in closed') $('#reset').focus({preventScroll:true})
 }
+// Match emuCasioCalc's RGB565 expansion exactly, including the low bits.
 function render(raw) {
+  const rencas = current.id === 'rencas' || /^Rencas(Full)?$/i.test(current.name)
   for (let i=0, j=0; i<raw.length; i++) {
     const v = raw[i]
-    image.data[j++] = (v >> 11)*255/31
-    image.data[j++] = (v >> 5 & 63)*255/63
-    image.data[j++] = (v & 31)*255/31
+    const r = v >> 11, g = v >> 5 & 63, b = v & 31
+    image.data[j++] = rencas ? (r << 3 | r >> 2) : r*255/31
+    image.data[j++] = rencas ? (g << 2 | g >> 4) : g*255/63
+    image.data[j++] = rencas ? (b << 3 | b >> 2) : b*255/31
     image.data[j++] = 255
   }
   ctx.putImageData(image,0,0)
@@ -171,8 +182,7 @@ function decode(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)) }
 async function launch(item) {
   const token = ++generation
   clearKeys()
-  worker?.terminate()
-  worker = null
+  disposeWorker()
   current = item
   running = paused = wantData = false
   $('#screen').classList.remove('running')
@@ -183,7 +193,8 @@ async function launch(item) {
   draw()
   selectGame(item.id)
   title(item.name)
-  warning('')
+  warning(item.legacy ? 'Older image pack. Run the latest converter for the original menus, font and snow.' : '')
+  if (item.legacy) $('#convert').hidden = false
   status('Loading…')
   $('#speed').textContent = ''
   $('#hint').textContent = item.hint
@@ -191,15 +202,15 @@ async function launch(item) {
     const [state, source, bytes] = await Promise.all([
       storage(item.id),
       globalThis.bundledWorker || request('worker.js').then(r => r.text()),
-      item.image || (local ? decode(local[item.file]) : request(item.file).then(r => r.arrayBuffer()).then(b => new Uint8Array(b)))
+      item.image || (local ? decode(local[item.file]) : request(item.file + (item.id === 'rencas' ? '?v=rnu1' : '')).then(r => r.arrayBuffer()).then(b => new Uint8Array(b)))
     ])
     if (token !== generation) return
     validate(bytes)
     item.image = bytes
     const [lib, payload] = WebAssembly.promising ? modern : classic
-    const url = URL.createObjectURL(new Blob([lib,'\n',source], {type:'text/javascript'}))
-    const instance = worker = new Worker(url)
-    URL.revokeObjectURL(url)
+    workerUrl = URL.createObjectURL(new Blob([lib,'\n',source], {type:'text/javascript'}))
+    // WebKit may still need the URL after the Worker constructor returns.
+    const instance = worker = new Worker(workerUrl)
     $('#reset').disabled = false
     const fail = reason => {
       stop('Couldn’t run this add-in')
@@ -213,6 +224,7 @@ async function launch(item) {
       if (d.error) return fail(d.error)
       if (d.exited) return stop('Add-in closed')
       if (d.ready) {
+        releaseWorkerUrl()
         running = true
         if (document.hidden) instance.postMessage({paused:true})
         $('#pause').disabled = false
@@ -228,13 +240,14 @@ async function launch(item) {
     instance.postMessage({boot:true, image:bytes, extra:item.extra || [], saves:state.files, payload})
   } catch (e) {
     if (token !== generation) return
+    disposeWorker()
     status('Couldn’t start')
     warning(e.message)
     $('#reset').disabled = false
   }
 }
 
-function play(id, extra) {
+function play(id, extra, legacy = false) {
   const [name,file,hint] = games[id]
   if (id === 'rencas' && !extra) {
     wantData = true
@@ -246,7 +259,7 @@ function play(id, extra) {
     $('#hint').textContent = 'Select RNCIMG.DAT, RNCFRM.DAT and RNCTIM.DAT together. They stay on your device.'
     return
   }
-  return launch({id,name,file,hint,extra})
+  return launch({id,name,file,hint,extra,legacy})
 }
 async function load(files) {
   if (!files.length) return
@@ -256,13 +269,15 @@ async function load(files) {
     const apps = files.filter(f => /\.g3a$/i.test(f.name))
     if (wantData && !apps.length) {
       const extra = []
+      let legacy = false
       for (const [name, magic] of Object.entries(packs)) {
         const f = files.find(f => f.name.toUpperCase() === name)
         if (!f) throw Error('Missing ' + name + '. Select all three .DAT files together.')
         if (!magic.includes(await f.slice(0,4).text())) throw Error('Check ' + name + ' and try again.')
+        if (name === 'RNCIMG.DAT') legacy = await f.slice(-24,-20).text() !== 'RNU1'
         extra.push([name,f])
       }
-      if (token === generation) await play('rencas',extra)
+      if (token === generation) await play('rencas',extra,legacy)
       return
     }
     if (apps.length !== 1) throw Error('Choose one .g3a and any data files it needs together.')
