@@ -15,6 +15,14 @@ onmessage = ({ data }) => {
     return
   }
   if (!ready) return
+  if (data.clear) {
+    down.clear()
+    self.presses.length = 0
+    // Release the emulated buttons on the next tick, even during the
+    // minimum hold interval for short taps.
+    for (const i of hold.keys()) hold.set(i, 0)
+    return
+  }
   if (data.on) {
     down.add(data.i)
     hold.set(data.i, 8)
