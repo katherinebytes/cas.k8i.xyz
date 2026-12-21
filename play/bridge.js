@@ -1,214 +1,198 @@
-function createScene(canvas, dark) {
-  // The crossing. All coordinates are on the 264 × 144 pixel grid.
-  const { width, height } = canvas;
-  const view = canvas.getContext("2d");
-  const coast = document.createElement("canvas");
-  coast.width = width;
-  coast.height = height;
-  const ink = coast.getContext("2d");
+// Project illustrations use the same six inks as the homepage, plus a
+// deeper foreground tone. Coordinates are pixels on the 264 × 144 canvas.
+function winter(canvas, dark, seed, paint) {
+  const { width, height } = canvas
+  const view = canvas.getContext('2d')
+  const sheet = () => {
+    const layer = document.createElement('canvas')
+    layer.width = width
+    layer.height = height
+    return layer
+  }
+  const back = sheet()
+  let front, animate, ink
 
-  function seededRandom(seed) {
+  function randomSource(n) {
     return () => {
-      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-  }
-
-  function rect(c, x, y, w = 1, h = 1) {
-    ink.fillStyle = c;
-    ink.fillRect(Math.round(x), Math.round(y), w, h);
-  }
-
-  // Fill horizontal spans so the silhouettes keep their stair-stepped edges.
-  function shape(c, points) {
-    const ys = points.map(p => p[1]);
-    const bottom = Math.max(...ys);
-    for (let y = Math.min(...ys); y < bottom; y++) {
-      const hits = [];
-      for (let i = 0; i < points.length; i++) {
-        const [a, b] = points[i], [x, t] = points[(i + 1) % points.length];
-        if ((b > y) !== (t > y)) hits.push(Math.round(a + (x-a) * (y-b) / (t-b)));
-      }
-      hits.sort((a,b) => a-b);
-      for (let i = 0; i < hits.length; i += 2) rect(c, hits[i], y, hits[i+1]-hits[i]);
+      n = (Math.imul(1664525, n) + 1013904223) >>> 0
+      return n / 4294967296
     }
   }
 
-  function drawCoast() {
-    const rand = seededRandom(171);
-    const [night, sky, plum, rock, rose, blush, snow, light] = dark.matches
-      ? ["#240e19","#3b1523","#602436","#894052","#b46168","#e89684","#ffcfaf","#fff0cd"]
-      : ["#36111c","#4d1b2b","#742a3c","#994454","#c4696c","#ea9883","#ffd1b0","#fff1d3"];
+  function rect(color, x, y, w = 1, h = 1) {
+    ink.fillStyle = color
+    ink.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
+  }
 
-    const needles = seededRandom(103);
-    function pine(x, y, h, color, ice) {
-      rect(color,x,y-h,1,h);
-      for (let i = 2; i < h - 2;) {
-        const depth = Math.min(h - i - 2, 3 + Math.floor(i / 14 + needles() * 2));
-        for (let j = 0; j < depth; j++) {
-          const reach = (i + j) * .23 * (.47 + .53 * j / depth);
-          const left = Math.floor(reach + needles() * 1.6);
-          const right = Math.floor(reach + needles() * 1.6);
-          const row = y - h + i + j;
-          rect(color, x - left, row, left + right + 1);
-          if (j === 1 && left > 1) {
-            rect(ice, x - left, row, Math.ceil(left * .65));
-            if (left > 3) rect(ice, x - left - 1, row + 1, 2);
-          }
+  // Fill one scanline at a time for crisp edges even on shallow slopes.
+  function shape(color, ...points) {
+    const ys = points.filter((_, i) => i % 2)
+    const lower = Math.max(...ys)
+    for (let y = Math.min(...ys); y < lower; y++) {
+      const xs = []
+      for (let i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
+        const a = points[i + 1], b = points[j + 1]
+        if ((a > y) !== (b > y)) {
+          xs.push(Math.round(points[i] + (points[j] - points[i]) * (y - a) / (b - a)))
         }
-        i += depth;
       }
-    }
-
-    // Dither from the dark upper sky to the last light behind the pass.
-    const bands = [sky,sky,plum,rock,rose,blush,snow];
-    for (let y=0; y<98; y++) {
-      const v = y / 17;
-      for (let x=0; x<width; x++) {
-        const threshold = .12 + ((x+y)%2)*.43 + rand()*.33;
-        rect(bands[Math.floor(v) + (v%1 > threshold ? 1 : 0)],x,y);
-      }
-    }
-    for (const [x,y,s] of [[11,52,26],[42,49,21],[78,59,51],[100,57,17],[141,64,55],[217,43,34],[235,40,34]]) {
-      rect(rose,x,y,s);
-      rect(rose,x+5,y-1,Math.floor(s*.46));
-    }
-
-    // Crescent and stars.
-    for(let y=-9; y<=9; y++) for(let x=-9; x<=9; x++) {
-      if(x*x+y*y<=83 && (x-4)**2+(y+3)**2>73) rect(light,52+x,20+y);
-    }
-    for (const [x,y] of [[21,16],[85,9],[123,25],[225,13],[247,29]]) {
-      rect(blush,x-1,y,3); rect(blush,x,y-1,1,3); rect(light,x,y);
-    }
-    shape(rose,[[0,66],[26,60],[49,74],[73,62],[82,66],[108,50],[124,65],[130,64],[150,79],[185,67],[216,85],[264,61],[264,99],[0,99]]);
-    shape(snow,[[55,78],[73,62],[82,66],[108,50],[96,63],[91,64],[84,73],[78,70],[72,67]]);
-    shape(blush,[[108,50],[124,65],[130,64],[150,79],[131,71],[122,72],[115,62],[110,63]]);
-    shape(rock,[[0,57],[13,61],[24,55],[45,71],[58,74],[78,85],[115,78],[137,88],[175,79],[220,87],[264,58],[264,99],[0,99]]);
-    shape(blush,[[24,55],[45,71],[58,74],[78,85],[49,75],[43,76],[32,66],[29,67]]);
-    shape(plum,[[0,78],[31,82],[55,91],[74,93],[90,97],[116,95],[147,87],[180,90],[264,65],[264,101],[0,101]]);
-    for(let x=0;x<71;x+=2) pine(x,88+x*.12,4+Math.floor(rand()*10),plum,rock);
-
-    // Narrow ripples get wider towards the near shore.
-    rect(rock,0,98,width,46);
-    for (let y=98; y<144; y++) {
-      const depth=(y-98)/46;
-      for (let i=0; i<55; i++) {
-        const x=rand()*width;
-        const highlight=Math.abs(x-107)<rand()*(28-depth*16);
-        const c = highlight ? (rand()>.5 ? snow : blush) : rand()<depth ? plum : rose;
-        rect(c,x,y,1+Math.floor(rand()*(4+depth*14)));
-      }
-    }
-    shape(sky,[[0,84],[28,87],[46,95],[72,99],[81,104],[0,104]]);
-    for(let x=0;x<50;x+=3) pine(x,98,Math.round(5+(50-x)*rand()*.42),sky,rock);
-
-    // Stepped banks and the bridge pylons reflected in the lake.
-    for (const x of [70,194]) {
-      for (let y=105;y<144;y++) {
-        rect(plum,x-4+Math.floor(rand()*5),y,Math.floor(rand()*9)+1);
-      }
-    }
-    for (const side of [0,1]) {
-      const edge = x => side ? 264-x : x;
-      for (let i=0;i<47;i++) {
-        const x=edge(i);
-        const y=89+Math.floor(i*i/98);
-        rect(sky,x,y,1,144-y);
-        rect(night,x,y+8+Math.floor(rand()*8),1,144-y);
-        rect(snow,x,y,1,3);
-      }
-      for (let i=0;i<4;i++) pine(edge(5+i*8),90+i,48-i*8,plum,blush);
-    }
-    // Twin suspension towers and individual hangers.
-    for (let x=20;x<=244;x++) {
-      const d=Math.abs(x-132);
-      const y=Math.round(d<=62 ? 75-40*(d/62)**2 : 35+(d-62)*1.04);
-      rect(night,x,y,1,3);
-      rect(snow,x,y);
-      if ((x-4)%6===0) rect(sky,x,y+2,1,86-y);
-    }
-    for (const x of [70,194]) {
-      rect(night,x-6,100,13,6);
-      rect(blush,x-6,100,13,1);
-      rect(night,x-4,32,9,69);
-      rect(rock,x-3,32,3,68);
-      rect(rose,x-3,32,1,68);
-      rect(sky,x-6,31,13,4);
-      rect(snow,x-6,30,13);
-      rect(night,x,25,1,6);
-      rect(light,x-1,25,3,2);
-      for (let y=41;y<80;y+=12) rect(plum,x-1,y,3,7);
-    }
-    rect(night,0,88,264,6);
-    for(let x=0;x<264;x+=6) {
-      rect(rock,x,89,4,3);
-      rect(blush,x,89,2);
-    }
-    rect(snow,0,87,264);
-    rect(sky,0,85,264);
-    for(let x=0;x<264;x+=8) rect(sky,x,85,1,3);
-    for (const side of [0,1]) {
-      const edge=x => side ? 264-x : x;
-      shape(night,[[edge(0),96],[edge(31),110],[edge(48),132],[edge(84),144],[edge(0),144]]);
-      shape(snow,[[edge(0),93],[edge(31),107],[edge(50),130],[edge(84),144],[edge(46),134],[edge(26),111],[edge(0),101]]);
-      for (let i=0;i<6;i++) pine(edge(3+i*10),127+i*4,65-i*9,night,blush);
+      xs.sort((a, b) => a - b)
+      for (let i = 0; i < xs.length; i += 2) rect(color, xs[i], y, xs[i + 1] - xs[i])
     }
   }
-  const random = seededRandom(44);
-  const ripples = Array.from({length: 38}, () => ({
-    x: 104 + (random() - .5) * 42,
-    y: 98 + Math.floor(random() * 44),
-    phase: random() * Math.PI * 2,
-    speed: .8 + random() * 1.6
-  }));
-  const flakes = Array.from({ length: 95 }, () => ({
-    x: random() * width,
-    y: random() * height,
-    speed: 2 + random() * 8,
-    phase: random() * 6,
-    opacity: .25 + random() * .68,
-    size: random() < .13 ? 2 : 1
-  }));
 
-  function drawSnow(time) {
-    view.drawImage(coast, 0, 0);
-    const x = Math.floor((time * 24 + 128) % 304) - 20;
-    function car(color, dx, y, w, h) {
-      view.fillStyle = color;
-      view.fillRect(x + dx, y, w, h);
+  function line(color, x, y, endX, endY) {
+    const length = Math.max(Math.abs(endX - x), Math.abs(endY - y))
+    for (let i = 0; i <= length; i++) {
+      const t = i / (length || 1)
+      rect(color, x + (endX - x) * t, y + (endY - y) * t)
     }
-    car("#331321", 0, 81, 18, 5);
-    car("#331321", 4, 78, 9, 3);
-    car("#ff977c", 1, 82, 17, 2);
-    car("#ffdbad", 5, 79, 3, 2);
-    car("#ffdbad", 9, 79, 3, 2);
-    car("#ff604f", 0, 82, 2, 2);
-    car("#fff2df", 16, 82, 3, 2);
-    for (const wheel of [3,12]) {
-      car("#23111a", wheel, 84, 3, 3);
-      car("#ffcfaf", wheel+1, 85, 1, 1);
-    }
-    view.fillStyle = "#fff2df";
-
-    for (const ripple of ripples) {
-      const cycle = time * ripple.speed + ripple.phase;
-      const glint = Math.max(0, Math.cos(cycle));
-      view.globalAlpha = glint * .74;
-      view.fillRect(Math.round(ripple.x + Math.sin(cycle) * 3), ripple.y, Math.round(glint * 5), 1);
-    }
-
-    for (const flake of flakes) {
-      const drift = Math.sin(time * .46 + flake.phase) * 3 - time * flake.speed * .27;
-      const x = ((flake.x + drift) % width + width) % width;
-      const y = (flake.y + time * flake.speed) % height;
-      view.globalAlpha = flake.opacity;
-      view.fillRect(Math.floor(x), Math.floor(y), flake.size, flake.size);
-    }
-
-    view.globalAlpha = 1;
   }
 
-  drawCoast();
-  return { draw: drawSnow, fps: 24, repaint: drawCoast };
+  function disc(color, x, y, radius) {
+    for (let i = -radius; i <= radius; i++) {
+      const r = Math.floor(Math.sqrt(radius * radius - i * i))
+      rect(color, x - r, y + i, r * 2 + 1)
+    }
+  }
+
+  function repaint() {
+    const random = randomSource(seed)
+    const [deep, sky, shade, rock, rose, snow, light] = dark.matches
+      ? ['#210e18', '#35121b', '#572733', '#7f4850', '#b27375', '#edb2a2', '#ffddc1']
+      : ['#2c101a', '#461922', '#6e333e', '#99535d', '#c68484', '#f0b8a9', '#ffdfbf']
+    ink = back.getContext('2d')
+    rect(sky, 0, 0, width, height)
+    for (let y = 0; y < 110; y += 2) {
+      for (let x = y / 2 % 2; x < width; x += 2) {
+        if (random() < .03 + (y / 116) ** 3) rect(shade, x, y)
+      }
+    }
+
+    function pine(x, base, h, color = sky, ice = rose) {
+      const top = base - h
+      rect(color, x, top, 1, h)
+      for (let i = 2; i < h - 1; i++) {
+        const span = i * .17 + (i % 4) * .65
+        const left = Math.floor(span + random() - .65)
+        const right = Math.floor(span + random() - .65)
+        rect(color, x - left, top + i, left + right + 1)
+        if (i % 4 === 2 && left > 1) rect(ice, x - left, top + i, Math.ceil(left * .7))
+      }
+    }
+
+    function grain(top, bottom, count) {
+      for (let i = 0; i < count; i++) {
+        ink.globalAlpha = .12 + random() * .22
+        rect(random() < .5 ? light : shade, random() * width, top + random() * (bottom - top), random() < .12 ? 3 : 1)
+      }
+      ink.globalAlpha = 1
+    }
+
+    // Cache occluding scenery separately from the distant landscape.
+    function foreground() {
+      front ??= sheet()
+      ink = front.getContext('2d')
+      ink.clearRect(0, 0, width, height)
+    }
+
+    animate = paint({ deep, sky, shade, rock, rose, snow, light,
+      rect, shape, line, disc, pine, grain, random, foreground })
+  }
+
+  const random = randomSource(44)
+  const flakes = Array.from({ length: 92 }, () => ({
+    x: random() * width, y: random() * height, speed: 2 + random() * 8,
+    phase: random() * 6, opacity: .25 + random() * .68, size: random() < .13 ? 2 : 1
+  }))
+  function draw(time) {
+    view.drawImage(back, 0, 0)
+    ink = view
+    animate?.outside?.(time)
+    view.fillStyle = '#fff2df'
+    for (const f of flakes) {
+      const drift = Math.sin(time * .46 + f.phase) * 3 - time * f.speed * .27
+      const x = ((f.x + drift) % width + width) % width
+      view.globalAlpha = f.opacity
+      view.fillRect(Math.floor(x), Math.floor((f.y + time * f.speed) % height), f.size, f.size)
+    }
+    view.globalAlpha = 1
+    if (front) view.drawImage(front, 0, 0)
+    animate?.inside?.(time)
+  }
+  repaint()
+  return { draw, repaint, fps: 24 }
+}
+
+function createScene(canvas, dark) {
+  return winter(canvas, dark, 513, ({
+    deep, sky, shade, rock, rose, snow, light, rect, shape, line, pine, grain, random, foreground
+  }) => {
+    // Seen from below the road, looking up the valley.
+    shape(rock, 0,57, 40,39, 51,43, 80,64, 97,67, 119,50, 126,49, 150,30,
+      157,29, 167,18, 178,32, 185,34, 208,58, 218,61, 264,45, 264,144, 0,144)
+    shape(rose, 0,57, 40,39, 51,43, 80,64, 52,51, 45,52, 39,45, 24,54)
+    shape(snow, 82,79, 119,50, 126,49, 150,30, 157,29, 167,18, 161,38, 155,41,
+      149,52, 134,50, 131,56, 118,61, 113,69)
+    shape(light, 117,54, 150,30, 157,29, 167,18, 163,29, 153,34, 141,43, 136,42)
+    shape(rose, 167,18, 178,32, 185,34, 208,58, 188,47, 178,36, 176,44)
+    shape(shade, 0,50, 28,57, 50,62, 96,87, 132,90, 149,86, 194,74, 264,36, 264,144, 0,144)
+    shape(rose, 0,63, 46,81, 125,104, 184,95, 264,68, 264,144, 0,144)
+    shape(snow, 0,91, 89,100, 133,116, 192,102, 264,94, 264,144, 0,144)
+    shape(light, 0,99, 113,120, 144,119, 190,108, 264,110, 264,144, 0,144)
+    shape(rose, 144,116, 120,123, 122,126, 153,129, 157,133, 96,144, 69,144,
+      147,132, 116,128, 115,123)
+    grain(76, 144, 900)
+    for (let x = 0; x < 264; x += 3) {
+      const distance = Math.abs(136 - x)
+      if (distance > 30) pine(x, 125 - Math.floor(distance * .17), Math.floor(distance * random() * .19) + 3, rock, rose)
+    }
+
+    // Five stone arches. Each span is an ellipse cut out from below,
+    // with a thin band of voussoirs catching light on the upstream face.
+    for (const cx of [4,68,132,196,260]) {
+      for (let dx = -32; dx < 32; dx++) {
+        const x = cx + dx
+        const arch = r => Math.abs(dx) >= r ? 144 : Math.round(114 - Math.sqrt(r*r - dx*dx))
+        const edge = arch(26)
+        rect(sky, x, 77, 1, edge - 77)
+        rect(shade, x, arch(29), 1, edge - arch(29))
+        const inner = dx < 0 ? arch(27) : arch(23)
+        if (inner > edge) rect(deep, x, edge, 1, inner - edge)
+      }
+      rect(deep, cx + 30, 83, 4, 61)
+      rect(shade, cx + 26, 88, 2, 26)
+      rect(deep, cx + 24, 112, 17, 3)
+      rect(rock, cx + 24, 112, 13)
+      for (let i = 0; i < 19; i++) rect(shade, cx - 30 + random() * 60, 81 + random() * 4, 2)
+    }
+    rect(deep, 0, 78, 264, 3)
+    rect(rose, 0, 78, 264)
+    rect(snow, 0, 77, 264)
+    for (let x = 0; x < 264; x += 8) rect(sky, x, 73, 1, 4)
+    rect(sky, 0, 73, 264)
+
+    foreground()
+    shape(deep, 0,69, 22,77, 46,81, 54,104, 72,113, 79,126, 110,144, 0,144)
+    shape(rose, 0,69, 22,77, 46,81, 54,104, 42,88, 21,85)
+    shape(snow, 0,107, 34,109, 50,119, 58,119, 79,126, 110,144, 76,144, 45,125)
+    shape(deep, 159,144, 185,130, 196,110, 213,101, 219,83, 244,76, 264,66, 264,144)
+    shape(snow, 219,83, 244,76, 264,66, 264,73, 238,81)
+    shape(rock, 188,128, 196,110, 213,101, 219,83, 228,82, 219,105, 202,112)
+    for (const [x,y,h] of [[4,113,81],[18,113,49],[30,119,43],[46,121,26],[62,135,31],[74,144,17],
+      [188,144,19],[205,144,42],[216,139,29],[230,127,61],[245,108,62],[256,98,69]]) pine(x,y,h,deep,rose)
+    line(snow, 185,134, 220,121)
+    function animate(time) {
+      const x = Math.floor((time * 17 + 131) % 292) - 20
+      shape(deep, x,76, x,71, x+4,70, x+8,66, x+15,66, x+20,71, x+26,72, x+26,76)
+      rect(rose, x+1, 72, 24, 3)
+      rect(snow, x+6, 67, 10)
+      rect(light, x+7, 69, 4, 2)
+      shape(snow, x+13,68, x+15,68, x+19,71, x+13,71)
+      rect(light, x+24, 72, 3, 2)
+      rect(deep, x+4, 74, 4, 3)
+      rect(deep, x+19, 74, 4, 3)
+    }
+    return { outside: animate }
+  })
 }
